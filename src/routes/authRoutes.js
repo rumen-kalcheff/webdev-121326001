@@ -1,12 +1,15 @@
 const express = require('express');
 const router = express.Router();
 const authService = require('../services/authService');
+const github = require('../auth/github');
+
+const loginPage = (error) => ({ error, githubEnabled: Boolean(github.getClient()) });
 
 router.get('/login', (req, res) => {
   if (req.session.user) {
     return res.redirect('/labs');
   }
-  res.render('login', { error: null });
+  res.render('login', loginPage(null));
 });
 
 router.post('/login', async (req, res) => {
@@ -15,7 +18,7 @@ router.post('/login', async (req, res) => {
   if (!email || !password) {
     const errorMsg = 'Wrong email or password';
     if (req.accepts('html')) {
-      return res.status(401).render('login', { error: errorMsg });
+      return res.status(401).render('login', loginPage(errorMsg));
     } else {
       return res.status(401).json({ error: errorMsg });
     }
@@ -26,7 +29,7 @@ router.post('/login', async (req, res) => {
     if (!user) {
       const errorMsg = 'Wrong email or password';
       if (req.accepts('html')) {
-        return res.status(401).render('login', { error: errorMsg });
+        return res.status(401).render('login', loginPage(errorMsg));
       } else {
         return res.status(401).json({ error: errorMsg });
       }
@@ -48,6 +51,9 @@ router.post('/login', async (req, res) => {
     });
   } catch (err) {
     console.error('Login error:', err);
+    if (req.accepts('html')) {
+      return res.status(500).render('login', loginPage('Something went wrong on our side, try again in a minute'));
+    }
     res.status(500).json({ error: 'Internal server error' });
   }
 });

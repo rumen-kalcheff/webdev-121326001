@@ -6,6 +6,7 @@ One row per agent session. In Gemini CLI, type `/stats` before you quit and copy
 |---|---|---|---|---|---|
 | 2026-10-28 | Gemini CLI (gemini-3-flash-preview) | 12750 | 163 |  | $0.0069 |
 | 2026-11-15 | Claude Code (claude-sonnet-5-5), slices 2 to 4 | not shown | not shown |  |  |
+| 2026-12-01 | Claude Code (claude-sonnet-5-5), Exercise 4 | not shown | not shown |  |  |
 
 List prices: Gemini API pricing page (ai.google.dev/gemini-api/docs/pricing), paid tier, per 1M tokens.
 

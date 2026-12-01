@@ -16,10 +16,10 @@ Lab booking: students book a lab workstation for a time slot, and staff manage l
 - No native mobile app; the web UI only has to be readable on a phone.
 
 ## Constraints
-- Stack: Node.js 20, Express and SQLite (better-sqlite3); the database is a single file in the repository folder, ignored by git.
+- Stack: Node.js 22, Express and Postgres (the `pg` library); in production the database is hosted at Neon, so data outlives a deploy. (Until Exercise 4 it was a SQLite file.)
 - Passwords are stored only as bcrypt hashes, never in plain text and never in logs.
 - All keys and secrets live in codespace secrets; `.env.example` contains placeholders only.
-- Bookings are whole-hour slots between 08:00 and 20:00, in the server's local time.
+- Bookings are whole-hour slots between 08:00 and 20:00, in the server's local time; the Docker image sets it to Europe/Sofia.
 
 ## The model feature
 - Model: Gemini 2.5 Flash (Google AI Studio free tier), text in and text out, called only from the server.
@@ -51,7 +51,7 @@ One request, `POST /api/bookings`, through every layer:
 1. `src/app.js` mounts the session and `src/routes/bookingRoutes.js`. In front of the handler, `src/routes/authGuard.js` turns a missing session into a 401 before any rule runs.
 2. `src/routes/bookingRoutes.js` reads `workstationId`, `date` and `hour` from the body, calls `bookingService.createBooking(req.session.user.id, ...)` and names 201. It holds no rule; when the service throws, `src/routes/httpErrors.js` maps the error class to 400, 403, 404, 409, 422, 429 or 503 and sends `{ "error": "<sentence>" }`.
 3. `src/services/bookingService.js` holds the rules: workstation exists and is in service, the slot is a bookable hour (`src/services/slotRules.js`, shared with the assistant), the limit of 3, the slot is free. It throws the classes of `src/services/errors.js`, which carry a sentence and know nothing about HTTP.
-4. `src/data/bookingRepository.js` is the only place with the SQL for `bookings`. The rule "one active booking per workstation, day and hour" is also enforced by the unique index in `db/migrations/002_bookings.sql`, so two simultaneous requests cannot both succeed.
+4. `src/data/bookingRepository.js` is the only place with the SQL for `bookings`. The rule "one active booking per workstation, day and hour" is also enforced by the unique index in `db/migrations/004_postgres_schema.sql`, so two simultaneous requests cannot both succeed.
 5. The shape that crosses back to the client is the new row as JSON with 201, or `{ "error": "<sentence>" }`.
 6. In the browser, `src/views/book.ejs` is the view (form `#book-form`). Its submit handler holds the state (button disabled, `#status` while waiting, `#error` on failure), makes the REST call with `fetch('/api/bookings')`, and on success goes to `src/views/my-bookings.ejs`, which loads `GET /api/bookings` and shows loading, empty or list.
 
@@ -96,6 +96,13 @@ This slice delivers AC-7, AC-8 and AC-9 above (All bookings, adding a lab, takin
 - [AC-24] When the provider is slow, down or has no key, the student sees "The assistant is not answering, pick a lab and hour yourself" (HTTP 503); when it is rate-limited, "The assistant is busy, try again in a minute" (HTTP 429); the booking form still works.
 - [AC-25] A visitor who is not signed in gets HTTP 401 from `POST /api/suggestions`, and an empty request gets HTTP 400; the model is not called in either case.
 
+### Exercise 4: production and sign in with GitHub
+- [AC-26] `/health` returns HTTP 200 and `{"status":"ok","db":"ok"}` when the database answers, and HTTP 503 when it fails or does not answer in time.
+- [AC-27] A page that does not exist, broken JSON, a body that is too large and an unexpected failure each get one readable sentence with the matching status, never a stack trace; the details go to the log.
+- [AC-28] The app refuses to start when a required environment variable is missing or empty, and the last line names it.
+- [AC-29] Signing in with GitHub uses only a verified primary email: a known email is linked to its row, a new one creates one student account without a password, and with no verified email, or an email linked to another GitHub account, sign-in is refused and no row changes.
+- [AC-30] The GitHub flow asks only for the email scope and uses `state` and PKCE; an answer with a wrong, reused or missing `state` signs nobody in.
+
 ## Traceability
 | Criterion | Test |
 | --- | --- |
@@ -124,6 +131,11 @@ This slice delivers AC-7, AC-8 and AC-9 above (All bookings, adding a lab, takin
 | AC-23 | `test/suggestionService.test.js`, `test/suggestionApi.test.js` |
 | AC-24 | `test/suggestionService.test.js`, `test/suggestionApi.test.js` |
 | AC-25 | `test/suggestionApi.test.js` |
+| AC-26 | `test/operations.test.js` |
+| AC-27 | `test/operations.test.js` |
+| AC-28 | `test/operations.test.js` |
+| AC-29 | `test/githubSignIn.test.js` |
+| AC-30 | `test/githubSignIn.test.js` |
 
 ## Spec vs result
 Slice 1 (AC-10 to AC-13) passed. I ran each criterion myself: an unauthenticated `/labs` redirects to `/login`; `/api/labs` returns 401; a wrong password shows "Wrong email or password"; the correct password shows both seeded labs with their workstation counts; and deleting the "Hardware Lab" row directly in SQLite made it disappear from `/labs` after a reload. 10 tests pass, with 100% coverage of `src/services` and 90% overall.

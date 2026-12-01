@@ -4,38 +4,38 @@ const labService = require('../services/labService');
 const isAuthenticated = require('./authGuard');
 const { sendError, sendPageError } = require('./httpErrors');
 
-router.get('/labs', isAuthenticated, (req, res) => {
-  const labs = labService.getAllLabs();
+router.get('/labs', isAuthenticated, async (req, res) => {
+  const labs = await labService.getAllLabs();
   res.render('labs', { labs });
 });
 
-router.get('/api/labs', isAuthenticated, (req, res) => {
-  const labs = labService.getAllLabs();
+router.get('/api/labs', isAuthenticated, async (req, res) => {
+  const labs = await labService.getAllLabs();
   res.json(labs);
 });
 
-router.post('/api/labs', isAuthenticated, (req, res) => {
+router.post('/api/labs', isAuthenticated, async (req, res) => {
   const { name, room, workstationCount } = req.body;
   try {
-    const lab = labService.addLab(req.session.user, { name, room, workstationCount: Number(workstationCount) });
+    const lab = await labService.addLab(req.session.user, { name, room, workstationCount: Number(workstationCount) });
     res.status(201).json(lab);
   } catch (err) {
     sendError(res, err);
   }
 });
 
-router.patch('/api/workstations/:id', isAuthenticated, (req, res) => {
+router.patch('/api/workstations/:id', isAuthenticated, async (req, res) => {
   try {
-    const workstation = labService.setWorkstationStatus(req.session.user, Number(req.params.id), req.body.inService);
+    const workstation = await labService.setWorkstationStatus(req.session.user, Number(req.params.id), req.body.inService);
     res.json(workstation);
   } catch (err) {
     sendError(res, err);
   }
 });
 
-router.get('/manage', isAuthenticated, (req, res) => {
+router.get('/manage', isAuthenticated, async (req, res) => {
   try {
-    res.render('manage', { labs: labService.getLabsForManagement(req.session.user) });
+    res.render('manage', { labs: await labService.getLabsForManagement(req.session.user) });
   } catch (err) {
     sendPageError(res, err);
   }

@@ -9,6 +9,19 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # The tests run against a real Postgres that lives only as long as the job.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: lab_booking_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/lab_booking_test
     steps:
       - uses: actions/checkout@v4
 
@@ -68,6 +81,19 @@ jobs:
   # cannot find the code somebody looked at badly.
   coverage:
     runs-on: ubuntu-latest
+    # The tests run against a real Postgres that lives only as long as the job.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: lab_booking_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/lab_booking_test
     steps:
       - uses: actions/checkout@v4
 

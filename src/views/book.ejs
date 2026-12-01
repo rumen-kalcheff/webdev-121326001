@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Book a workstation - Lab Booking</title>
+    <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
     <%- include('partials/header', { user: locals.user }) %>
@@ -21,7 +22,7 @@
                 <button type="submit" id="assistant-submit">Suggest a slot</button>
             </form>
             <p id="assistant-status" hidden role="status">The assistant is thinking...</p>
-            <p id="assistant-error" hidden role="alert" style="color: red;"></p>
+            <p id="assistant-error" hidden role="alert" class="error"></p>
             <div id="assistant-suggestion" hidden>
                 <strong>Suggestion:</strong> <span id="assistant-summary"></span>
                 <button type="button" id="assistant-use">Use this suggestion</button>
@@ -57,7 +58,7 @@
             <button type="submit" id="submit">Book</button>
         </form>
         <p id="status" hidden role="status">Booking...</p>
-        <p id="error" hidden role="alert" style="color: red;"></p>
+        <p id="error" hidden role="alert" class="error"></p>
 
         <script>
             const assistantForm = document.getElementById('assistant-form');

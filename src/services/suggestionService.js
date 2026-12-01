@@ -42,7 +42,7 @@ async function suggestSlot(text, { client = assistant.getClient(), now = new Dat
     throw new UnavailableError('The assistant is not answering, pick a lab and hour yourself');
   }
 
-  const labs = labService.getLabsWithWorkstations();
+  const labs = await labService.getLabsWithWorkstations();
   let raw;
   try {
     raw = await client.generate(buildPrompt(text.trim(), labs, now));

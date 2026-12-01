@@ -1,17 +1,18 @@
 const db = require('./db');
+const { toId } = require('./ids');
 
-function findById(id) {
-  return db.prepare('SELECT * FROM workstations WHERE id = ?').get(id);
+async function findById(id) {
+  if (!toId(id)) return undefined;
+  return db.get('SELECT * FROM workstations WHERE id = $1', [toId(id)]);
 }
 
-function findAll({ onlyInService = false } = {}) {
+async function findAll({ onlyInService = false } = {}) {
   const where = onlyInService ? 'WHERE in_service = 1' : '';
-  return db.prepare(`SELECT id, lab_id, name, in_service FROM workstations ${where} ORDER BY lab_id, id`).all();
+  return db.all(`SELECT id, lab_id, name, in_service FROM workstations ${where} ORDER BY lab_id, id`);
 }
 
-function setInService(id, inService) {
-  db.prepare('UPDATE workstations SET in_service = ? WHERE id = ?').run(inService ? 1 : 0, id);
-  return findById(id);
+async function setInService(id, inService) {
+  return db.get('UPDATE workstations SET in_service = $1 WHERE id = $2 RETURNING *', [inService ? 1 : 0, toId(id)]);
 }
 
 module.exports = { findById, findAll, setInService };

@@ -5,10 +5,11 @@ const { assertBookableSlot, localDateString } = require('./slotRules');
 const { NotFoundError, ConflictError, ForbiddenError } = require('./errors');
 
 const BOOKING_LIMIT = 3;
+const UNIQUE_VIOLATION = '23505'; // Postgres error code
 
 // `now` is a parameter so the rules can be tested without the real clock.
-function createBooking(userId, { workstationId, date, hour }, now = new Date()) {
-  const workstation = workstationRepository.findById(workstationId);
+async function createBooking(userId, { workstationId, date, hour }, now = new Date()) {
+  const workstation = await workstationRepository.findById(workstationId);
   if (!workstation) {
     throw new NotFoundError('Workstation not found');
   }
@@ -20,42 +21,46 @@ function createBooking(userId, { workstationId, date, hour }, now = new Date()) 
 
   const today = localDateString(now);
   const currentHour = now.getHours();
-  if (bookingRepository.countActiveFromSlot(userId, today, currentHour + 1) >= BOOKING_LIMIT) {
-    throw new ConflictError(`Booking limit reached (${BOOKING_LIMIT})`);
-  }
-
-  if (bookingRepository.findActiveBySlot(workstationId, date, hour)) {
-    throw new ConflictError('This slot is taken');
-  }
-
   try {
-    return bookingRepository.insert(userId, workstationId, date, hour);
+    // The count and the insert happen under one lock per user, otherwise several
+    // simultaneous requests would each see fewer than three bookings.
+    return await bookingRepository.withUserLock(userId, async (conn) => {
+      if (await bookingRepository.countActiveFromSlot(userId, today, currentHour + 1, conn) >= BOOKING_LIMIT) {
+        throw new ConflictError(`Booking limit reached (${BOOKING_LIMIT})`);
+      }
+
+      if (await bookingRepository.findActiveBySlot(workstation.id, date, hour, conn)) {
+        throw new ConflictError('This slot is taken');
+      }
+
+      return bookingRepository.insert(userId, workstation.id, date, hour, conn);
+    });
   } catch (err) {
     // Two requests at the same moment: the unique index lets only one through.
-    if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+    if (err.code === UNIQUE_VIOLATION) {
       throw new ConflictError('This slot is taken');
     }
     throw err;
   }
 }
 
-function listMyBookings(userId) {
+async function listMyBookings(userId) {
   return bookingRepository.findActiveByUser(userId);
 }
 
 // `user` is { id, role }: the owner of a booking and staff may cancel it, nobody else.
-function cancelBooking(user, bookingId) {
-  const booking = bookingRepository.findById(bookingId);
+async function cancelBooking(user, bookingId) {
+  const booking = await bookingRepository.findById(bookingId);
   if (!booking) {
     throw new NotFoundError('Booking not found');
   }
   if (booking.user_id !== user.id && user.role !== 'staff') {
     throw new ForbiddenError('You can only cancel your own bookings');
   }
-  bookingRepository.setStatus(booking.id, 'cancelled');
+  await bookingRepository.setStatus(booking.id, 'cancelled');
 }
 
-function listAllBookings(user) {
+async function listAllBookings(user) {
   requireStaff(user);
   return bookingRepository.findAll();
 }

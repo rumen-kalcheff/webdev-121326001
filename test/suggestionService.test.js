@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { resetDb } = require('./helpers');
-const db = require('../src/data/db');
+const db = require('./db');
 const suggestionService = require('../src/services/suggestionService');
 const { createGeminiClient, ProviderTimeoutError, ProviderRateLimitError } = require('../src/ai/assistant');
 const { ValidationError, UnavailableError, BusyError, UnusableAnswerError } = require('../src/services/errors');
@@ -16,7 +16,7 @@ const slot = (over = {}) => JSON.stringify({ lab: 'Computer Lab 1', date: '2030-
 describe('Slice 4: the assistant suggests a slot', () => {
   beforeEach(() => resetDb());
 
-  const bookingCount = () => db.prepare('SELECT COUNT(*) AS n FROM bookings').get().n;
+  const bookingCount = async () => (await db.get('SELECT COUNT(*) AS n FROM bookings')).n;
   const ask = (client, text = '20 computers on Wednesday afternoon') => suggestionService.suggestSlot(text, { client, now: NOW });
 
   it('AC-22 a real lab and a bookable hour become a suggestion and no booking is created', async () => {
@@ -26,7 +26,7 @@ describe('Slice 4: the assistant suggests a slot', () => {
     assert.equal(suggestion.lab.room, 'Room 101');
     assert.equal(suggestion.date, '2030-01-16');
     assert.equal(suggestion.hour, 14);
-    assert.equal(bookingCount(), 0);
+    assert.equal(await bookingCount(), 0);
   });
 
   it('AC-22 the prompt carries the request, today\'s date and the labs from the database, and no personal data', async () => {
@@ -61,7 +61,7 @@ describe('Slice 4: the assistant suggests a slot', () => {
         ask(answering(reply)),
         (err) => err instanceof UnusableAnswerError && err.message === 'The assistant could not suggest a slot'
       );
-      assert.equal(bookingCount(), 0);
+      assert.equal(await bookingCount(), 0);
     });
   });
 

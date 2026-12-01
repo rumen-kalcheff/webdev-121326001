@@ -5,23 +5,26 @@ Read this file at the start of every session. Keep it short and correct; update 
 ## Project
 <!-- One or two sentences: what the app does and for whom. Link SPEC.md. -->
 See `SPEC.md` for goals, non-goals and acceptance criteria.
-Lab Booking: students book a lab workstation for a whole-hour slot, staff manage labs and see all bookings. Stack: Node.js 20, Express, SQLite.
+Lab Booking: students book a lab workstation for a whole-hour slot, staff manage labs and see all bookings. Stack: Node.js 22, Express, Postgres (Neon in production). Deployed as a Docker image on Render.
 
 ## Commands
 <!-- How to install, run, test. Keep these exact and working. -->
 - Install: `npm install`
-- Run: `npm start` (serves http://localhost:3000)
-- Test: `npm test`
-- Coverage: `npm run coverage`
+- Configure: `cp .env.example .env`, then fill in `DATABASE_URL` and `SESSION_SECRET`
+- Migrate and seed: `npm run db:init` (the app also does this when it starts)
+- Run: `npm start` (serves http://localhost:3000, health at `/health`)
+- Test database, once: `docker run -d --name testdb -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=lab_booking_test postgres:17`
+- Test: `TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/lab_booking_test npm test` (the tests empty that database and refuse a name not ending in `_test`)
+- Coverage: `npm run coverage`, with the same `TEST_DATABASE_URL`; fails below 80% of the lines of `src/`, or below 100% of the lines and branches of `src/services/`
 - MCP server: `npm run mcp`
 
 ## Conventions
 <!-- Folder layout, naming, where business rules live, how errors are returned to the client. -->
-- Folders: `src/routes/` (HTTP handlers), `src/services/` (business rules), `src/data/` (the only place with SQL), `src/views/` (EJS templates), `src/ai/` (model client), `db/` (migrations and seed), `mcp-server/`, `test/`.
+- Folders: `src/routes/` (HTTP handlers), `src/services/` (business rules), `src/data/` (the only place with SQL), `src/views/` (EJS templates), `src/ai/` (model client), `src/auth/` (GitHub client), `src/public/` (CSS), `db/` (migrations and seed), `mcp-server/`, `test/`.
 - Naming: camelCase in JavaScript, snake_case for columns, plural table names (`labs`, `workstations`, `bookings`, `users`).
 - Business rules (overlaps, past times, the limit of 3, roles) live only in services; route handlers and MCP tools never repeat them.
 - Errors: the API returns `{ "error": "<readable sentence>" }` with status 400, 401, 403, 404 or 409; pages show the same sentence, never a stack trace.
-- Schema changes go in a new numbered file in `db/migrations/`; never edit one that has already run.
+- Schema changes go in a new numbered file in `db/migrations/`; never edit one that has already run. Files 001-003 are the old SQLite history; `db/init.js` runs 004 and later, on Postgres.
 - Every test title starts with its acceptance criterion id, for example `AC-1 ...`.
 
 ## Layers

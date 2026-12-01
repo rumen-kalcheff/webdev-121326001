@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const app = require('../src/app');
-const db = require('../src/data/db');
+const db = require('./db');
 const { resetDb } = require('./helpers');
 const assistant = require('../src/ai/assistant');
 const { ProviderTimeoutError, ProviderRateLimitError } = assistant;
@@ -15,14 +15,14 @@ describe('Slice 4: POST /api/suggestions', () => {
   let agent;
 
   beforeEach(async () => {
-    resetDb();
+    await resetDb();
     agent = request.agent(app);
     await agent.post('/login').send({ email: 'student@example.com', password: 'password123' });
   });
 
   afterEach(() => assistant.useClient(undefined));
 
-  const bookingCount = () => db.prepare('SELECT COUNT(*) AS n FROM bookings').get().n;
+  const bookingCount = async () => (await db.get('SELECT COUNT(*) AS n FROM bookings')).n;
   const ask = (text = '15 computers on Wednesday afternoon') => agent.post('/api/suggestions').send({ text });
 
   it('AC-22 a good answer returns 200 with one lab, date, hour and the label "Suggestion", and no booking exists', async () => {
@@ -33,7 +33,7 @@ describe('Slice 4: POST /api/suggestions', () => {
     assert.equal(res.body.lab.name, 'Hardware Lab');
     assert.equal(res.body.date, '2099-01-14');
     assert.equal(res.body.hour, 15);
-    assert.equal(bookingCount(), 0);
+    assert.equal(await bookingCount(), 0);
   });
 
   it('AC-23 an answer that is not usable returns 422 "The assistant could not suggest a slot"', async () => {
@@ -41,7 +41,7 @@ describe('Slice 4: POST /api/suggestions', () => {
     const res = await ask();
     assert.equal(res.status, 422);
     assert.deepEqual(res.body, { error: 'The assistant could not suggest a slot' });
-    assert.equal(bookingCount(), 0);
+    assert.equal(await bookingCount(), 0);
   });
 
   it('AC-24 a timeout returns 503 and a rate limit returns 429 with their sentences', async () => {

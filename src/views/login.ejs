@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - Lab Booking</title>
+    <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
     <%- include('partials/header', { user: null }) %>
@@ -11,7 +12,7 @@
     <h1>Login</h1>
     
     <% if (error) { %>
-        <p style="color: red;"><%= error %></p>
+        <p class="error"><%= error %></p>
     <% } %>
     
     <form action="/login" method="POST">
@@ -25,5 +26,9 @@
         </div>
         <button type="submit">Login</button>
     </form>
+
+    <% if (githubEnabled) { %>
+        <p><a class="button" href="/api/auth/github">Sign in with GitHub</a></p>
+    <% } %>
 </body>
 </html>

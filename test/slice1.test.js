@@ -1,16 +1,14 @@
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const app = require('../src/app');
-const db = require('../src/data/db');
+const db = require('./db');
 const { applySchemaAndSeed } = require('../db/init');
 
 describe('Slice 1: Authentication and Labs List', () => {
-  beforeEach(() => {
-    applySchemaAndSeed(db);
-    db.prepare('DELETE FROM labs').run();
-    db.prepare('DELETE FROM users').run();
-    db.prepare("DELETE FROM sqlite_sequence WHERE name IN ('labs', 'users')").run();
-    applySchemaAndSeed(db);
+  beforeEach(async () => {
+    await applySchemaAndSeed(db);
+    await db.run('TRUNCATE labs, users RESTART IDENTITY CASCADE');
+    await applySchemaAndSeed(db);
   });
 
   describe('AC-10: Authentication Guard', () => {
@@ -143,7 +141,7 @@ describe('Slice 1: Authentication and Labs List', () => {
       let labsRes = await agent.get('/labs');
       assert.match(labsRes.text, /Computer Lab 1/);
 
-      db.prepare("DELETE FROM labs WHERE name = 'Computer Lab 1'").run();
+      await db.run("DELETE FROM labs WHERE name = 'Computer Lab 1'");
 
       labsRes = await agent.get('/labs');
       assert.doesNotMatch(labsRes.text, /Computer Lab 1/);

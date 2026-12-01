@@ -10,7 +10,7 @@ function send(obj) {
   process.stdout.write(JSON.stringify(obj)  + '\n');
 }
 
-rl.on('line', (line) => {
+rl.on('line', async (line) => {
   if (!line.trim()) return;
 
   let msg;
@@ -64,7 +64,9 @@ rl.on('line', (line) => {
   else if (msg.method === 'tools/call') {
     const name = msg.params.name;
     const args = msg.params.arguments || {};
-    const projectResult = projectTools.callTool(projectTools.userFromEnv(), name, args);
+    const projectResult = projectTools.isProjectTool(name)
+      ? await projectTools.callToolFromEnv(name, args)
+      : null;
     if (projectResult) {
       send({ jsonrpc: '2.0', id: msg.id, result: projectResult });
     }

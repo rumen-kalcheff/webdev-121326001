@@ -1,12 +1,12 @@
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const app = require('../src/app');
-const db = require('../src/data/db');
+const db = require('./db');
 const { resetDb } = require('./helpers');
 
 describe('Slice 2: booking pages', () => {
-  beforeEach(() => {
-    resetDb();
+  beforeEach(async () => {
+    await resetDb();
   });
 
   ['/book', '/my-bookings'].forEach((path) => {

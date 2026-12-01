@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const app = require('../src/app');
-const db = require('../src/data/db');
+const db = require('./db');
 const { applySchemaAndSeed } = require('../db/init');
 
 const FUTURE = '2099-01-15'; // far enough that the real clock does not matter
@@ -10,20 +10,20 @@ describe('Slice 2: bookings API', () => {
   let agent;
 
   beforeEach(async () => {
-    applySchemaAndSeed(db);
-    db.prepare('DELETE FROM bookings').run();
+    await applySchemaAndSeed(db);
+    await db.run('DELETE FROM bookings');
     agent = request.agent(app);
     await agent.post('/login').send({ email: 'student@example.com', password: 'password123' });
   });
 
-  const rows = () => db.prepare('SELECT * FROM bookings').all();
+  const rows = async () => (await db.all('SELECT * FROM bookings'));
   const book = (body, who = agent) => who.post('/api/bookings').send(body);
 
   it('AC-14 a visitor who is not signed in gets 401 and no row is added', async () => {
     const res = await book({ workstationId: 1, date: FUTURE, hour: 10 }, request(app));
     assert.equal(res.status, 401);
     assert.deepEqual(res.body, { error: 'You must be signed in' });
-    assert.equal(rows().length, 0);
+    assert.equal((await rows()).length, 0);
   });
 
   it('AC-14 a visitor who is not signed in gets 401 for GET /api/bookings', async () => {
@@ -35,8 +35,8 @@ describe('Slice 2: bookings API', () => {
     const res = await book({ workstationId: 1, date: FUTURE, hour: 10 });
     assert.equal(res.status, 201);
 
-    const student = db.prepare("SELECT id FROM users WHERE email = 'student@example.com'").get();
-    const all = rows();
+    const student = (await db.get("SELECT id FROM users WHERE email = 'student@example.com'"));
+    const all = await rows();
     assert.equal(all.length, 1);
     assert.equal(all[0].user_id, student.id);
     assert.equal(all[0].status, 'active');
@@ -54,11 +54,11 @@ describe('Slice 2: bookings API', () => {
   it('AC-2 hour and workstation sent as text (HTML form) are accepted', async () => {
     const res = await book({ workstationId: '1', date: FUTURE, hour: '11' });
     assert.equal(res.status, 201);
-    assert.equal(rows().length, 1);
+    assert.equal((await rows()).length, 1);
   });
 
   it('AC-2 the list shows only the signed-in student\'s own bookings', async () => {
-    db.prepare("INSERT INTO bookings (user_id, workstation_id, date, hour, status) VALUES (2, 3, ?, 9, 'active')").run(FUTURE);
+    await db.run("INSERT INTO bookings (user_id, workstation_id, date, hour, status) VALUES (2, 3, ?, 9, 'active')", FUTURE);
     const list = await agent.get('/api/bookings');
     assert.equal(list.status, 200);
     assert.equal(list.body.length, 0);
@@ -69,7 +69,7 @@ describe('Slice 2: bookings API', () => {
     const res = await book({ workstationId: 1, date: FUTURE, hour: 10 });
     assert.equal(res.status, 409);
     assert.deepEqual(res.body, { error: 'This slot is taken' });
-    assert.equal(rows().length, 1);
+    assert.equal((await rows()).length, 1);
   });
 
   it('AC-6 a fourth active future booking returns 409 "Booking limit reached (3)"', async () => {
@@ -79,34 +79,34 @@ describe('Slice 2: bookings API', () => {
     const res = await book({ workstationId: 1, date: FUTURE, hour: 13 });
     assert.equal(res.status, 409);
     assert.deepEqual(res.body, { error: 'Booking limit reached (3)' });
-    assert.equal(rows().length, 3);
+    assert.equal((await rows()).length, 3);
   });
 
   it('AC-5 a booking in the past returns 400 with a readable sentence and adds no row', async () => {
     const res = await book({ workstationId: 1, date: '2000-01-01', hour: 10 });
     assert.equal(res.status, 400);
     assert.deepEqual(res.body, { error: 'You cannot book a time in the past' });
-    assert.equal(rows().length, 0);
+    assert.equal((await rows()).length, 0);
   });
 
   it('AC-15 a workstation that does not exist returns 404 and adds no row', async () => {
     const res = await book({ workstationId: 99999, date: FUTURE, hour: 10 });
     assert.equal(res.status, 404);
     assert.equal(typeof res.body.error, 'string');
-    assert.equal(rows().length, 0);
+    assert.equal((await rows()).length, 0);
   });
 
   it('AC-16 an hour outside 08:00-20:00 returns 400 naming the allowed hours and adds no row', async () => {
     const res = await book({ workstationId: 1, date: FUTURE, hour: 21 });
     assert.equal(res.status, 400);
     assert.match(res.body.error, /08:00-20:00/);
-    assert.equal(rows().length, 0);
+    assert.equal((await rows()).length, 0);
   });
 
   it('AC-16 a missing hour returns 400 and adds no row', async () => {
     const res = await book({ workstationId: 1, date: FUTURE });
     assert.equal(res.status, 400);
-    assert.equal(rows().length, 0);
+    assert.equal((await rows()).length, 0);
   });
 
   describe('cancelling', () => {
@@ -121,31 +121,31 @@ describe('Slice 2: bookings API', () => {
       const created = await book({ workstationId: 1, date: FUTURE, hour: 10 });
       const res = await agent.delete(`/api/bookings/${created.body.id}`);
       assert.equal(res.status, 204);
-      assert.equal(db.prepare('SELECT status FROM bookings WHERE id = ?').get(created.body.id).status, 'cancelled');
+      assert.equal((await db.get('SELECT status FROM bookings WHERE id = ?', created.body.id)).status, 'cancelled');
       assert.equal((await agent.get('/api/bookings')).body.length, 0);
     });
 
     it('AC-4 a student who cancels another student\'s booking gets 403 and the row is unchanged', async () => {
-      const hash = db.prepare("SELECT password_hash FROM users WHERE email = 'student@example.com'").get().password_hash;
-      db.prepare("DELETE FROM users WHERE email = 'second@example.com'").run();
-      db.prepare("INSERT INTO users (email, password_hash, role) VALUES ('second@example.com', ?, 'student')").run(hash);
+      const hash = (await db.get("SELECT password_hash FROM users WHERE email = 'student@example.com'")).password_hash;
+      await db.run("DELETE FROM users WHERE email = 'second@example.com'");
+      await db.run("INSERT INTO users (email, password_hash, role) VALUES ('second@example.com', ?, 'student')", hash);
       const second = request.agent(app);
       await second.post('/login').send({ email: 'second@example.com', password: 'password123' });
 
       const created = await book({ workstationId: 1, date: FUTURE, hour: 10 });
-      const before = db.prepare('SELECT * FROM bookings WHERE id = ?').get(created.body.id);
+      const before = (await db.get('SELECT * FROM bookings WHERE id = ?', created.body.id));
 
       const res = await second.delete(`/api/bookings/${created.body.id}`);
       assert.equal(res.status, 403);
       assert.deepEqual(res.body, { error: 'You can only cancel your own bookings' });
-      assert.deepEqual(db.prepare('SELECT * FROM bookings WHERE id = ?').get(created.body.id), before);
+      assert.deepEqual((await db.get('SELECT * FROM bookings WHERE id = ?', created.body.id)), before);
     });
 
     it('AC-4 a visitor who is not signed in gets 401 and the row is unchanged', async () => {
       const created = await book({ workstationId: 1, date: FUTURE, hour: 10 });
       const res = await request(app).delete(`/api/bookings/${created.body.id}`);
       assert.equal(res.status, 401);
-      assert.equal(db.prepare('SELECT status FROM bookings WHERE id = ?').get(created.body.id).status, 'active');
+      assert.equal((await db.get('SELECT status FROM bookings WHERE id = ?', created.body.id)).status, 'active');
     });
 
     it('AC-4 a staff member may cancel a student\'s booking', async () => {

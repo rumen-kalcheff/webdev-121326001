@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Manage labs - Lab Booking</title>
+    <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
     <%- include('partials/header', { user: locals.user }) %>
@@ -18,7 +19,7 @@
             <input type="number" id="workstationCount" name="workstationCount" min="1" max="100" value="10" required></div>
         <button type="submit">Add lab</button>
     </form>
-    <p id="error" hidden role="alert" style="color: red;"></p>
+    <p id="error" hidden role="alert" class="error"></p>
 
     <% if (labs.length === 0) { %>
         <p>There are no labs yet. Add the first one above.</p>

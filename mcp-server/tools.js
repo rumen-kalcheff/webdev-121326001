@@ -38,8 +38,8 @@ const PROJECT_TOOLS = [
       properties: { bookingId: { type: 'integer', description: 'The id of the booking.' } },
       required: ['bookingId']
     },
-    run: (user, args) => {
-      bookingService.cancelBooking(user, args.bookingId);
+    run: async (user, args) => {
+      await bookingService.cancelBooking(user, args.bookingId);
       return { cancelled: args.bookingId };
     }
   },
@@ -77,16 +77,32 @@ function toolResult(text, isError) {
   return { content: [{ type: 'text', text }], isError };
 }
 
+function isProjectTool(name) {
+  return PROJECT_TOOLS.some((tool) => tool.name === name);
+}
+
+// A call as the user from the environment. Finding that user needs the database.
+async function callToolFromEnv(name, args, env = process.env) {
+  let user;
+  try {
+    user = await userFromEnv(env);
+  } catch (err) {
+    console.error('Could not look up the MCP user:', err.message || err.code);
+    return toolResult('The tool failed', true);
+  }
+  return callTool(user, name, args);
+}
+
 // Returns an MCP tool result, or null when the name is not one of the project tools.
 // A refusal from a service is a tool error with its readable sentence, never a crash.
-function callTool(user, name, args = {}) {
+async function callTool(user, name, args = {}) {
   const tool = PROJECT_TOOLS.find((candidate) => candidate.name === name);
   if (!tool) return null;
   if (!user) {
     return toolResult('Not signed in: set MCP_USER_EMAIL to the email of an existing user', true);
   }
   try {
-    return toolResult(JSON.stringify(tool.run(user, args), null, 2), false);
+    return toolResult(JSON.stringify(await tool.run(user, args), null, 2), false);
   } catch (err) {
     if (Object.values(errors).some((ServiceError) => err instanceof ServiceError)) {
       return toolResult(err.message, true);
@@ -95,4 +111,4 @@ function callTool(user, name, args = {}) {
   }
 }
 
-module.exports = { listTools, callTool, userFromEnv };
+module.exports = { listTools, isProjectTool, callTool, callToolFromEnv, userFromEnv };

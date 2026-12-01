@@ -1,0 +1,11 @@
+# Only src, db and the package files are copied; this keeps secrets and bulk out of the build context.
+.git
+.env
+.env.*
+node_modules
+coverage
+test
+docs
+*.db
+*.sqlite
+*.sqlite3

@@ -1,20 +1,23 @@
 const db = require('./db');
 
-function findAll() {
-  return db.prepare('SELECT * FROM labs').all();
+async function findAll() {
+  return db.all('SELECT * FROM labs ORDER BY id');
 }
 
 // A lab and its workstations go in together or not at all.
-const insertWithWorkstations = db.transaction((name, room, workstationCount) => {
-  const info = db
-    .prepare('INSERT INTO labs (name, room, workstation_count) VALUES (?, ?, ?)')
-    .run(name, room, workstationCount);
-  const insertWorkstation = db.prepare('INSERT INTO workstations (lab_id, name) VALUES (?, ?)');
-  for (let n = 1; n <= workstationCount; n++) {
-    insertWorkstation.run(info.lastInsertRowid, `PC-${n}`);
-  }
-  return db.prepare('SELECT * FROM labs WHERE id = ?').get(info.lastInsertRowid);
-});
+function insertWithWorkstations(name, room, workstationCount) {
+  return db.transaction(async (conn) => {
+    const lab = await conn.get(
+      'INSERT INTO labs (name, room, workstation_count) VALUES ($1, $2, $3) RETURNING *',
+      [name, room, workstationCount]
+    );
+    await conn.run(
+      "INSERT INTO workstations (lab_id, name) SELECT $1, 'PC-' || n FROM generate_series(1, $2::int) AS n ORDER BY n",
+      [lab.id, workstationCount]
+    );
+    return lab;
+  });
+}
 
 module.exports = {
   findAll,

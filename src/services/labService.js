@@ -5,25 +5,25 @@ const { ValidationError, NotFoundError } = require('./errors');
 
 const MAX_WORKSTATIONS = 100;
 
-function getAllLabs() {
+async function getAllLabs() {
   return labRepository.findAll();
 }
 
-function withWorkstations(workstations) {
-  return labRepository.findAll().map((lab) => ({
+async function withWorkstations(workstations) {
+  return (await labRepository.findAll()).map((lab) => ({
     ...lab,
     workstations: workstations.filter((w) => w.lab_id === lab.id)
   }));
 }
 
 // For the booking form: only workstations that are in service are offered.
-function getLabsWithWorkstations() {
-  return withWorkstations(workstationRepository.findAll({ onlyInService: true }));
+async function getLabsWithWorkstations() {
+  return withWorkstations(await workstationRepository.findAll({ onlyInService: true }));
 }
 
 // For the MCP tool list_labs: what a lab is and how many of its workstations can be booked.
-function getLabSummaries() {
-  return getLabsWithWorkstations().map((lab) => ({
+async function getLabSummaries() {
+  return (await getLabsWithWorkstations()).map((lab) => ({
     id: lab.id,
     name: lab.name,
     room: lab.room,
@@ -33,12 +33,12 @@ function getLabSummaries() {
 }
 
 // For the manage page: every workstation with its status.
-function getLabsForManagement(user) {
+async function getLabsForManagement(user) {
   requireStaff(user);
-  return withWorkstations(workstationRepository.findAll());
+  return withWorkstations(await workstationRepository.findAll());
 }
 
-function addLab(user, { name, room, workstationCount }) {
+async function addLab(user, { name, room, workstationCount }) {
   requireStaff(user);
   const cleanName = typeof name === 'string' ? name.trim() : '';
   const cleanRoom = typeof room === 'string' ? room.trim() : '';
@@ -51,12 +51,12 @@ function addLab(user, { name, room, workstationCount }) {
   return labRepository.insertWithWorkstations(cleanName, cleanRoom, workstationCount);
 }
 
-function setWorkstationStatus(user, workstationId, inService) {
+async function setWorkstationStatus(user, workstationId, inService) {
   requireStaff(user);
   if (typeof inService !== 'boolean') {
     throw new ValidationError('inService must be true or false');
   }
-  if (!workstationRepository.findById(workstationId)) {
+  if (!(await workstationRepository.findById(workstationId))) {
     throw new NotFoundError('Workstation not found');
   }
   return workstationRepository.setInService(workstationId, inService);
